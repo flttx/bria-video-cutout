@@ -6,7 +6,7 @@ import { AppError, object, publicError } from './errors.js';
 import type { ImagePipeline, ImageRecord } from './images.js';
 import { frameKlingImage } from './image-framing.js';
 import type { ImageFraming } from './image-framing.js';
-import { KLING_DURATION, KLING_MODEL, KLING_PROMPT } from './kling.js';
+import { KLING_DURATION, KLING_MODEL, KLING_PROMPT, KlingHttpError } from './kling.js';
 import type { KlingGateway, KlingRegion, KlingTask } from './kling.js';
 import { command } from './media.js';
 import { validId } from './model.js';
@@ -116,7 +116,10 @@ export class ImageVideoPipeline {
         await delay(this.pollMs);
       }
     }catch(error){
-      item.state='failed';item.error=publicError(error);item.canResume=!['KLING_TASK_FAILED','KLING_VIDEO_INVALID','KLING_IMAGE_SIZE','IMAGE_SUBJECT_EMPTY','IMAGE_FRAMING_INVALID'].includes(item.error.code);
+      const rejected=item.state==='submitting'&&!item.requestId&&error instanceof KlingHttpError&&error.httpStatus===429;
+      if(rejected)item.submissionAttempted=false;
+      item.state='failed';item.error=rejected?{code:'KLING_HTTP_429',message:'可灵拒绝创建任务（HTTP 429），请检查额度或限流；恢复时会重新提交，可能产生费用。'}:publicError(error);
+      item.canResume=!['KLING_TASK_FAILED','KLING_VIDEO_INVALID','KLING_IMAGE_SIZE','IMAGE_SUBJECT_EMPTY','IMAGE_FRAMING_INVALID'].includes(item.error.code);
       if(!item.submissionAttempted){const source:ImageRecord=await this.images.get(id);if(source.state==='failed'&&!source.canResume)item.canResume=false;}
       await this.save(item);
     }

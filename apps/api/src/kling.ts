@@ -11,6 +11,11 @@ export type KlingGateway=Pick<KlingClient,'region'|'submit'|'query'|'download'>;
 const invalid=()=>new AppError('KLING_RESPONSE','可灵响应无法确认，请恢复查询原任务；不会自动再次生成。',502);
 function record(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw invalid();return value as Record<string,unknown>;}
 function identifier(value:unknown):string{if(typeof value!=='string'||! /^[a-zA-Z0-9_-]{1,200}$/.test(value))throw invalid();return value;}
+export class KlingHttpError extends AppError {
+  constructor(readonly httpStatus:number){
+    super(`KLING_HTTP_${httpStatus}`,`可灵请求失败（HTTP ${httpStatus}），请检查服务端账号配置并恢复查询原任务。`,502);
+  }
+}
 export class KlingClient {
   private readonly base:string;
   constructor(private readonly key:string,readonly region:KlingRegion='china',private readonly transport:typeof fetch=fetch){
@@ -20,7 +25,7 @@ export class KlingClient {
     try{
       const response=await this.transport(this.base+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(120000),
         headers:{Authorization:`Bearer ${this.key}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-      if(!response.ok)throw new AppError(`KLING_HTTP_${response.status}`,`可灵请求失败（HTTP ${response.status}），请检查服务端账号配置并恢复查询原任务。`,502);
+      if(!response.ok)throw new KlingHttpError(response.status);
       const result=record(await response.json());
       if(result.code!==0)throw new AppError('KLING_REJECTED','可灵未返回成功结果，请核对账号权限、额度与原任务。',502);
       return result.data;

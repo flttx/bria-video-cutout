@@ -7,7 +7,7 @@ import { createServer } from '../apps/api/src/app.js';
 import { Pipeline } from '../apps/api/src/pipeline.js';
 import { Store } from '../apps/api/src/store.js';
 import { command } from '../apps/api/src/media.js';
-import { KlingClient, klingSettings } from '../apps/api/src/kling.js';
+import { KlingClient, KlingHttpError, klingSettings } from '../apps/api/src/kling.js';
 import type { KlingGateway } from '../apps/api/src/kling.js';
 import type { ImageVideoRecord } from '../apps/api/src/image-videos.js';
 import type { ImageRecord } from '../apps/api/src/images.js';
@@ -64,6 +64,8 @@ test('Kling official API protocol: server key, Base64 white input, fixed setting
     await assert.rejects(bad.query('task-test'),error=>error instanceof Error&&!error.message.includes('secret'));assert.equal(count,1);
   }
   const empty=new KlingClient('key','china',async()=>Response.json({code:0,data:[]}));assert.equal(await empty.query('external',true),undefined);await assert.rejects(empty.query('task'));
+  const limited=new KlingClient('key','china',async()=>new Response('private upstream details',{status:429}));
+  await assert.rejects(limited.submit(file,'external-test'),error=>error instanceof KlingHttpError&&error.httpStatus===429&&!error.message.includes('private'));
   await assert.rejects(client.download('http://127.0.0.1/private','unused',1000));assert.equal(calls,3);
   assert.equal(klingSettings({}),undefined);assert.throws(()=>klingSettings({KLING_API_KEY:'key',KLING_API_REGION:'invalid'}));
 });
@@ -105,6 +107,42 @@ test('lost submit response and restart reconcile external ID without a second pa
   f.empty=false;f.downloadFail=true;const restarted=new Pipeline(f.store,f.bria,5,30000,{},undefined,f.kling);await restarted.initialize();await restarted.idle();
   assert.equal((await f.store.get<ImageVideoRecord>('image-videos',id)).requestId,'kling-test');assert.equal(f.videos,1);
   f.downloadFail=false;await restarted.imageVideos.start(id);await restarted.idle();assert.equal((await f.store.get<ImageVideoRecord>('image-videos',id)).state,'completed');assert.equal(f.videos,1);assert.equal(f.whites,1);
+});
+
+test('a rejected Kling submission can be retried by the user after restart without repeating Bria',async t=>{
+  const {f,engine,id}=await setup(t),submit=f.kling.submit;let calls=0;
+  f.kling.submit=async(...args)=>{if(++calls===1)throw new KlingHttpError(429);return submit(...args);};
+  await engine.imageVideos.start(id);await engine.idle();
+  const failed=await f.store.get<ImageVideoRecord>('image-videos',id);
+  assert.equal(failed.error?.code,'KLING_HTTP_429');assert.match(failed.error.message,/重新提交.*费用/);
+  assert.equal(failed.submissionAttempted,false);assert.equal(failed.requestId,undefined);assert.equal(failed.canResume,true);assert.equal(calls,1);
+  const restarted=new Pipeline(f.store,f.bria,5,30000,{},undefined,f.kling);await restarted.initialize();await restarted.idle();
+  assert.equal(calls,1,'restart must not submit a rejected task without a user request');
+  await Promise.all([restarted.imageVideos.start(id),restarted.imageVideos.start(id)]);await restarted.idle();
+  assert.equal((await f.store.get<ImageVideoRecord>('image-videos',id)).state,'completed');
+  assert.equal(calls,2);assert.equal(f.videos,1);assert.equal(f.whites,1);
+});
+
+test('a Kling query 429 does not clear an uncertain submission or allow another paid POST',async t=>{
+  const {f,engine,id}=await setup(t);f.submitFail=true;
+  await engine.imageVideos.start(id);await engine.idle();
+  const query=f.kling.query;f.kling.query=async()=>{throw new KlingHttpError(429);};
+  await engine.imageVideos.start(id);await engine.idle();
+  const failed=await f.store.get<ImageVideoRecord>('image-videos',id);
+  assert.equal(failed.error?.code,'KLING_HTTP_429');assert.equal(failed.submissionAttempted,true);assert.equal(failed.requestId,undefined);assert.equal(f.videos,1);
+  f.kling.query=query;await engine.imageVideos.start(id);await engine.idle();
+  assert.equal((await f.store.get<ImageVideoRecord>('image-videos',id)).state,'completed');assert.equal(f.videos,1);
+});
+
+test('Kling 408 and 5xx submissions remain uncertain and are never automatically retried',async t=>{
+  for(const status of [408,500]){
+    const {f,engine,id}=await setup(t);let calls=0;
+    f.kling.submit=async()=>{calls++;throw new KlingHttpError(status);};
+    await engine.imageVideos.start(id);await engine.idle();f.empty=true;
+    await engine.imageVideos.start(id);await engine.idle();
+    const failed=await f.store.get<ImageVideoRecord>('image-videos',id);
+    assert.equal(failed.submissionAttempted,true);assert.equal(failed.error?.code,'KLING_SUBMISSION_UNCERTAIN');assert.equal(calls,1);
+  }
 });
 
 test('white-image download progress stays visible while blocked; failure and resume reuse the paid Bria task',async t=>{
