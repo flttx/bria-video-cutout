@@ -1,5 +1,59 @@
 # PROGRESS
 
+## Docker 转台部署配置检查（2026-11-29）
+
+- 当前 API 的 TypeScript 构建会编译原尺寸蒙版精修。镜像内已有 Node.js、FFmpeg 和 FFprobe，原图、临时像素文件、蒙版及结果均使用现有数据卷。成片逐帧对照继续作为本地工具运行。
+- Compose 加入可选的 `CUTOUT_HOST_PORT`，通用部署默认绑定 `127.0.0.1:3001`，公司网关使用 `127.0.0.1:28084`，容器内端口统一为 3001。模板回归同时核对两种映射、健康检查和命名卷。转台配置示例将可复用的 Key 和可灵区域改为注释，避免空值覆盖已有私有配置。
+- 随包文档补充转台能力验收、旧实例升级时保留端口与私有配置的方法。主机 Nginx 示例单独处理短期签名素材路径，使访问和错误日志省略该路径的请求 URI。默认的 inline 素材传输继续可用。
+- 使用合成凭据、空数据目录和编译后的 standalone 入口验证 Basic 认证、四项转台能力及蒙版修复。经实际 API 修复一个 800 × 1000 样本的 36 个白孔，成功导出 720 × 1280 预览。Compose 配置已本地解析。本次检查时 Docker Desktop Linux 引擎未运行，容器启动与主机 Nginx 的运行验证尚未执行。
+
+## 16:41 玩偶用修复蒙版重新生成可灵成片（2026-11-29）
+
+- 从原任务建立独立复测草稿，核对四张原照片、视角顺序、起始视角、提示词和可灵 4.0 Flash 参数。新任务冻结的四张原尺寸蒙版均逐像素匹配先前人工复核的修复版本。去除轮廓外残留后，沿用的构图算法重新计算主体大小，实际提交的正面图中玩偶占幅增大。通过项目的转台服务只提交一次。
+- 新旧成片均为 720 × 1280、24 fps、145 帧、无音轨 H.264。分别按显示时间解码，以同一时间和近似朝向复查。另用旧片的花瓣断带纹理检索新版全部 145 帧，没有检出相同断带。
+- **腹部**　旧片第 0、1 帧有成排白孔。新版首帧腹甲及手臂周围连续，101 个能判读的腹部画面均未见白孔，9 帧侧角过窄，35 帧转到背面。
+- **脚下**　旧片的一张侧面提交图含有大片桌面反光，16:41 的旧成片仅见柔影。新版 145 帧均未见桌面碎点或条带，脚下仍有连续灰色软影和轻微悬浮感。
+- **花瓣**　旧片两次转到正面时共 51 帧有白色断带。新版第 6–45 和 119–144 帧的花瓣都可判读，66 帧均完整。另 25 帧仅露侧缘，54 帧花瓣不可见。结果来自一次独立重新生成。
+- 本机交付包含新版 MP4、实际提交图对照、关键部位对照及可按帧浏览的 `index.html`。
+
+## 转台蒙版原尺寸精修与六条成片逐帧回归（2026-11-29）
+
+- **用户需求**　在提交可灵前修好实际选区的细边，并用 28、29 日的历史视频核对成片每一帧的白孔、碎影和轮廓外残留。
+- **原尺寸蒙版**　对需要修复的 SAM 2 候选，先恢复主体和清除残留，再读取原照片，在轮廓窄带内沿前景与背景的颜色交界重算透明度。点选、框选、自动候选以及旧草稿的「修复整组选区」均采用最终像素重算蒙版与预览。31 个历史样本去重后共 27 组，10 张坏蒙版全部得到经目视复核的修复，16 张好蒙版逐像素一致，1 张待定保持原样。
+- **局部对照**　用 1536 × 2048 原照片的 27 条局部扫描线比较前后蒙版的半透明边与照片色差边缘。左肩、下唇、脚尖、尾根的偏移中位数分别从 3、18、3、2.5 像素降至 1 像素。这些是所选部位的边缘测量。原尺寸查看时左肩靠颈处仍有一丝绿边。检查证据在 `.tmp/native-mask-edge-evaluation/`。
+- **成片标注**　锁定六条原始 MP4 及实际提交的 24 张白底参考图的内容摘要，逐帧标注 870 帧。28 日玩偶的第 0 帧在脚下软影中出现矩形亮块。29 日 15:04 的第 0–2 帧有脚下碎影、尾侧碎片和鼻前黄块。16:41 的第 0–1 帧可见侧腹网孔，第 9–43 帧及第 129–144 帧转向正面时花瓣白色断带复现。帧号从 0 起算。盒身印字、耳机高光与连续软影作为正常对照。逐条对齐参考图后，只有方盒从正面起转，其余五条起始最接近各自的第二侧面。
+- **离线检测结果**　检测器独立处理每帧像素、相邻帧及各自实际提交的参考图，输出缺陷类型和原画位置。在这批开发回归素材中，57 个确认坏帧全部命中人工标记的类型及位置，785 个确认正常帧的误报为 0。28 个难以区分真实高光与纹理破损的帧单列。另有 4 个已命中的坏帧合计额外画出 9 个孔洞框。15:04 第 0、1、2 帧各有 4、2、2 个框落在背景碎块和倒影附近，16:41 第 1 帧的一片腹部网孔被拆成两个框。自动起始视角判断与六条人工标注一致。这批视频用于校准，其他商品与新生成视频的表现仍待独立验证。
+- **复现**　持有原始素材时，运行 `node --import tsx scripts/turntable-mask-regression.mjs --review` 对照修复蒙版。运行 `node --import tsx scripts/turntable-frame-regression.mjs --review` 重建 `.tmp/turntable-frame-regression/index.html`。阅片页可按帧号或漏检与多报筛选，叠加人工框和检测框，并链接到本次逐帧 JSON。`--compare <之前的 report.json>` 对同版标注检查新增漏检和多报，`--strict` 遇到任一漏检、多报或起始视角误判返回 1。此次回归只在本机读取历史成片。
+
+## 转台主体蒙版修复与真实素材回归（2026-11-29）
+
+- **用户需求**　解决玩偶腹部成排白孔、尾巴与脚下粘着桌面倒影的问题。29 日两条成品起始视角的原始 SAM 2 蒙版已经包含缺陷。可灵接收的白底图带着相同的缺口与倒影，首帧直接显露了这些瑕疵。
+- **工程实现**　点选、框选和自动候选共用同一套本地修复。程序在蒙版网点及碎影附近读取原照片，依据相邻材质、轮廓的真实颜色变化和用户选点重算前景 alpha，按原图分辨率保存 PNG。它用新蒙版重新计算包围框、面积和白底预览。严重丢失主体时可用同一草稿的两张不同且合格的原始选区作为外观参考。旧草稿支持「修复整组选区」，保留原候选供切换。若直到首次提交才发现问题，先呈现修订后的草稿给用户核对。
+- **真实素材**　回放 11 月 28–29 日六条实际成品的 24 个视角，另有 4 张杯子与 3 张由实拍凳面和凳腿候选拼合的正常对照。31 项去重后为 27 组原图与蒙版。10 张明确有缺陷的蒙版均产出经过原图和白底对照复核的修复图。16 张明确正常的对照逐像素一致。另 1 张玩偶侧面仅有微小孤点，人工标为待定，原样保留。
+- **结果与边界**　29 日两组玩偶的 8 个视角均恢复了对应的主体纹理或去除了误选的反光桌面。16:41 的侧面保留了领口、腹甲刻线及脚面连接，另一侧的尾根和脚尖完整。两条正面与 28 日同一原照的已核对选区相比，前景 IoU 分别从 0.97184 提升至 0.98923、从 0.96282 提升至 0.98419。28 日两个严重错选也恢复了头部和背部，原尺寸的侧面下唇略有锯齿，背面左肩还有细绿边。这些数字来自同一批素材的校准回归，新商品和天然密集孔阵列的表现仍待更多独立样本验证。
+- **复现与本机验证**　持有历史素材时运行 `node --import tsx scripts/turntable-mask-regression.mjs --review`。脚本按内容摘要匹配素材，在临时草稿副本内调用生产修复逻辑，人工结论绑定到实际灰度像素摘要。原尺寸蒙版、白底和同图对照落在 `.tmp/turntable-mask-repair-review/`。类型检查、服务端与网页构建、84 项本地测试和 Chromium 转台集成均通过。本地开发 API 已重启并确认修复、SAM 2 和可灵 Flash 三项能力可用。本次回归在本地完成，没有额外发起视频生成。
+
+## SAM 2 与可灵 4.0 Flash 图片转台全栈实现与首轮实测（2026-11-28）
+
+- [x] **后端独立 API 与底座**：扩展 `store.ts`（新增 `turntable-drafts` / `turntable-jobs` / `turntable-ops` 与 Windows 键级写锁/防 `EPERM` 退避）、`deployment.ts`（提取认证主体 `principal` 并支持多主体隔离）、`http-media.ts`（抽离共享 Range 206/416 与归属校验）、`bria/client.ts`（参数化下载器供应商提示）、`images.ts`（`owner` 归属隔离与 EXIF 8 方向正向烘焙验证）、`app.ts`（支持 `PATCH`、`POST + X-HTTP-Method-Override: PATCH`、`/api/health` 增量 `turntable` 能力探测及 `signed_url` 受限公开素材入口）。
+- [x] **核心算法、合成与上游适配**：新增 `turntable-filter.ts`（纯函数几何筛选：边缘带背景/墙面/桌面降级、跨多物体大蒙版降级、IoU 去重与杯把等延伸轮廓变体保留、局部嵌套归组、碎片与多边截断判断）、`turntable-compose.ts`（720×1280 公共 `groupScale`、统一地面线 `groundY=1000`、底部连续边/多脚着地检测与双层接触软影合成）、`turntable-assets.ts`（`inline` 与 `signed_url` 双供给模式）、`turntable-metrics.ts`（脱敏月度 JSONL 计量）、`fal.ts`（`fal-ai/sam2/image` & `auto-segment` 队列客户端）、`turntable-drafts.ts`（乐观锁、防乱序 `viewRevision`、账号+`operationId` 幂等、独立并发池）、`turntable-jobs.ts`（冻结快照、防重复扣费恢复状态机、`remux_strip_audio`/`transcode_h264` 去音轨导出与 FFprobe 全帧解码验收），并在 `kling.ts` 新增 `submitOmniFlash()` 与 `usage` 解析（原 `kling-3.0` 单图链路保持零改动）。
+- [x] **Web 前端入口与私有包脚本**：在 `apps/web` 顶部新增「360° 转台视频」入口（`TurntableWorkspace.tsx` + `TurntableCanvas.tsx`），支持多图上传与视角排序/角色/起始视角管理、点选与框选画布、蒙版高亮叠加与零费用候选切换、整组 720×1280 白底阴影预览、可灵 Flash 状态追踪与复用 `PortraitVideo` 的 9:16 播放/查看弹窗/导出，沿用暗色主题 Token 且 320/390/768/1440px 无横向溢出。同步扩展 `deploy/standalone/prepare-private.mjs` 支持可选透传 fal/Flash/素材配置并严禁输出凭据，新增无密钥模板 `apps/api/.env.turntable.example`。
+- [x] **全量自动化与浏览器集成验证**：`npm run typecheck`（api/web/worker）、`npm run build:server`、本地全量测试 **68/68 通过**（含新增 `turntable-filter.test.ts`、`turntable-compose.test.ts`、`turntable-api.test.ts` 及 EXIF 8 方向与 `prepare-private.mjs` 用例）；真实 Chromium 集成 `npm run test:browser:turntable`（已核对桌面与手机暗色截图）与旧流程回归 `npm run test:browser:images`均通过。
+- [x] **真实上游实测与校准（3 组生成商品图：抹茶盒 / 带把手马克杯 / 四脚木凳，位于 `.tmp/turntable-samples/`）**：
+  - 使用 `scripts/turntable-smoke.mjs`（默认预览模式）真实调用 `fal-ai/sam2/image` 与 `fal-ai/sam2/auto-segment` 共 12 次全部成功，实证 `inline` Data URI 模式可直接通过，无需公网外链；同时发现 SAM 2 自动分割墙面/桌面常带 1–4px 边留白与横向通栏特征，以及带把手/无把手杯身存在 80%–95% 嵌套变体，已据此校准 `turntable-filter.ts`（边界带检测 + 通栏背景降级 + 嵌套变体归类）并复用缓存蒙版验证生效。
+  - 复用已缓存的真实马克杯 4 视角蒙版（未重复调用 fal），合成 4 张统一地面线与接触阴影白底输入图（已查看全部 4 张预览图，比例与阴影自然一致），真实提交 **1 次** `POST /omni-video/kling-4.0-flash`（耗时约 66.2 秒），实证中国区 `kling-4.0-flash` 可直接接受纯 Base64 多图输入且兼容 `GET /tasks?task_ids=...`。最终走无损去音轨 `remux_strip_audio`，FFprobe + 全帧解码通过：`720×1280`、`6.042s`、H.264、无音轨、`3,652,599` 字节。
+- [x] **框选/点选交互完善与素材扩充（2026-11-28 补充）**：`apps/api/.env` 已开启 `KLING_FLASH_ENABLED=true`；优化 `TurntableCanvas.tsx` 框选起笔自动夹紧至图片边界（从暗色留白边起手拖框不丢失），`TurntableWorkspace.tsx` 增加实时标注状态栏与动态提交文案（支持纯框选、纯点选及框选+正负点混合修边）。更新 `tests/turntable-browser.integration.mjs` 在真实 Chromium 中同时验证框选拖拽与框选+点选混合提交并通过。新增 3 组带真实场景背景的多角度测试素材（`sneaker`、`perfume`、`headphones`），连同既有 3 组共 6 组 24 张置于 `.tmp/turntable-samples/`。
+- [x] **转台 180° 切镜放大复核与阴影/提示词/上传顺序修正（2026-11-28 补充）**：抽帧复核历史转台成片，确认三点原因：(1) 原两句简短提示词未明确禁止跳切与景别切换，可灵 4.0 Flash 在约 3.5 秒处自动插入近景硬切；(2) 多选上传时浏览器按文件名字母序导致背面参考图排入 `side1` 槽位；(3) 原白底合成图的 2 层接触阴影偏淡（sigma 3.5）。已同步升级 `kling.ts` 的 `buildTurntablePrompt()`（强化单镜到底、绝不切镜、锁定机位与恒定主体占比、明确旋转期连续落地接触阴影）、`turntable-compose.ts`（升级为 3 层柔和落地影棚接触阴影 + sigma 6.0，新预览已视觉核验）、`TurntableWorkspace.tsx`（按文件名自动识别并排序 `front/side1/back/side2`），本地 API 已重启生效；`kling-4.0-flash` 不支持 `last_frame`/`multi_shot` 参数（属标准版 `kling-4.0` 能力），新提示词对真实成片切镜放大抑制效果仍待新生成视频验收。
+- [x] **首图引导一键自动分割其余视角（2026-11-28 补充）**：`turntable-drafts.ts` 为 `mode="auto"` 增加可选 `guideFromPrimary: true`：以首图已确认蒙版的包围盒适度外扩（横向 +22%、纵向 +10%）调用 `fal-ai/sam2/image` 并做确定性几何合理性校验（非空、非背景、高度在首图 `0.45×–1.65×` 范围内），通过即自动就绪（0 次人工确认），偏离或异常时自动回退至 `fal-ai/sam2/auto-segment` 供人工修正。前端 `TurntableWorkspace.tsx` 默认工具改为「框选商品」，首图点击「确认首图并自动分割其余 N 张」后自动并行分割其余所有未分割视角。`tests/turntable-api.test.ts` 与真实 Chromium `npm run test:browser:turntable`全绿；并用真实 `fal-ai/sam2` 实测抹茶盒 4 视角：仅框选首图 1 次，11.8 秒自动完成全部 4 张且 `readyForGeneration=true`（0 次补图确认，证据 `.tmp/turntable-smoke/box-guided-verify/`，4 张白底与新版 3 层接触阴影预览图已查看）。本地 API 已重启生效。
+- [x] **点选交互简化（移除排除点，2026-11-28 补充）**：按用户要求移除前端「－ 排除点」选项，将 `TurntableCanvas.tsx` 与 `TurntableWorkspace.tsx` 工具栏精简为「框选商品」「点选商品」「撤销」「清空」，点击画布直接标记为商品主体（`label: 1`），并精简标注提示与按钮文案；后端 API 仍保留 `label: 0 | 1` 兼容性。`npm run typecheck` 与真实 Chromium `npm run test:browser:turntable`（断言无「－ 排除点」按钮且验证「框选商品」+「点选商品」提交流程）全部通过，本地前端 Vite 已热更新生效。
+- [x] **白底投影升级为真实蒙版轮廓投影（2026-11-28 补充）**：按用户要求先试方案 1，在 `turntable-compose.ts` 新增 `renderSilhouetteShadowBuffer()`（双层分离高斯柔化：近底 24% 轮廓紧致投影 + 全身宽幅环境半影，并保留底边留白间距 `gapY`），实测耳机（正/侧/背）与抹茶盒四张预览图并查看（证据 `.tmp/silhouette-shadow-check/`）。
+- [x] **切换方案 2：纯白底输入 + 可灵生成物理投影（2026-11-28 补充）**：按用户最新要求试行方案 2，将 `composeTurntableView` 默认改为 `shadowMode="none"`（输出纯 `#FFFFFF` 白底商品图、不叠加 2D 假阴影，原 `shadowMode="silhouette"` 保留可选与单测覆盖），`TURNTABLE_COMPOSE_ALGO_VERSION` 升至 `4` 自动刷新已有草稿预览图；同步更新 `kling.ts` `buildTurntablePrompt()`，明确由可灵 4.0 Flash 在柔光棚顶光下按商品真实三维轮廓与透空结构动态生成接地投影。`npm run typecheck` 及 `tests/turntable-compose.test.ts`、`tests/turntable-api.test.ts` 全部通过，本地 API 已重启生效；用户已实际生成并确认当前效果满意，本轮方案定型（未自动提交、推送或部署）。
+- [x] **本地 API 监听地址调整（2026-11-28 补充）**：按用户要求将 `deployment.ts` 本地模式监听地址改为 `env.API_HOST?.trim() || "0.0.0.0"`，同步更新 `tests/standalone.test.ts` 验证默认 `0.0.0.0` 与 `API_HOST` 覆盖，并重启 `npm run dev:api` 生效（注：本地无鉴权模式监听 `0.0.0.0` 会向局域网暴露 `3001` 端口，仅限受信任内网/本机调试使用）。
+- [x] **放开单图提交生成 360° 转台视频（2026-11-28 补充）**：同步客户端单图提交流程，将 `turntable-drafts.ts` 的 `TURNTABLE_LIMITS.minViewsForGeneration` 由 `2` 调整为 `1`（保留单图非阻塞提示 `SINGLE_VIEW_DRAFT`），`kling.ts` 的 `submitOmniFlash()` 校验改为 `views.length < 1` 并为 `buildTurntablePrompt([])` 增加无引用槽位时的自然单图 360° 提示分支，`turntable-jobs.ts` 同步放开。更新 `tests/turntable-api.test.ts` 端到端验证单图分割、提交、生成与提示词完整性通过，重启 `npm run dev:api` 生效。
+- [x] **等高归一化、坏蒙版质量闸门、外观排序与碎片合并、固定旋转方向升级（2026-11-28 补充）**：针对杰尼龟实拍复盘与 43 寸遥控器大屏「`Auto` 主入口左右切候选」需求，完成 4 项服务端核心升级（不使用 Bria）：(1) `turntable-compose.ts` 将 `solveGroupLayout` 改为各视角等高归一化到共享 `targetHeight` 并统一底边 `groundY=1000`（`TURNTABLE_COMPOSE_ALGO_VERSION = 5`），消除手持远近不同导致视频中途变高与结尾下落；(2) `turntable-filter.ts` 与 `turntable-drafts.ts` 新增尺度无关的 `inspectMaskQuality()` 坏蒙版质量闸门（拦截 `fillRatio < 0.16` 稀疏倒影、`roughness >= 22` 网点破洞，标为 `MASK_DEFECTIVE`）、基于 192-bin HSV 直方图 Bhattacharyya 相似度的主图外观校验与最佳优先排序（不匹配标 `APPEARANCE_MISMATCH`，遥控器端可直接左右切干净主候选）以及 `findAdjacentMergeCandidates()` 相邻拼色部件自动合并；(3) `kling.ts` 的 `buildTurntablePrompt()` 锁定第 0 秒首帧 `@front` 起步、固定正面「从右向左（俯视逆时针）」匀速旋转 360° 并严禁悬浮与上下位移；(4) `TurntableWorkspace.tsx` 同步新增 `MASK_DEFECTIVE` / `APPEARANCE_MISMATCH` 提示文案。已用真实杰尼龟与耳机全套历史蒙版复测验证全部坏图 100% 拦截、全部好图 100% 放行，全量单测与类型检查通过并重启 `npm run dev:api` 生效。
+- [x] **框选双色/拼接商品断裂质检与自动补全 + 逐张手选默认流（2026-11-29 补充）**：针对纯 `box` 框选双色/拼接商品漏中间部件（如杰尼龟 `cand-3b0ed240` 仅抠出头手+双脚、漏掉黄色肚皮）的问题，完成服务端与 Web 端修复：(1) `turntable-filter.ts` 的 `inspectMaskQuality()` 新增 8-连通分量断裂检测（`DISCONNECTED_COMPONENTS`、`significantComponents`、`mainComponentRatio`、`centerFillRatio`、`largestInteriorHoleRatio`），拦截多块分离与断裂伴随中心缺失为 `MASK_DEFECTIVE`，同时保持单连通中空商品（耳机/圆环/马克杯把手/四脚木凳）零误杀；新增 `planBoxRepairPrompts()`（基于多源 BFS 距离变换选取显著分量夹缝内切圆中心作为缺失正样本点 + 既有大块内部安全锚点）与 `tryBuildBridgeUnionMask()`（零额外 API 费用安全桥接并集）；(2) `turntable-compose.ts` 新增 `isPatchDistinctFromBoxBackground()` 用于单连通巨型封闭内洞的 RGB 背景色差复核；(3) `turntable-drafts.ts` 为纯 `box` 模式及 `guideFromPrimary`（方案 A，回退 `auto-segment` 前先试 1 次快修）增加最多 1 次自动补点重试、防背景泄漏/框外溢出闸门、互补部件安全并集、崩溃恢复防重（`repairAttempted`）与分次脱敏计量；(4) 按用户确认将 Web 工作台 `TurntableWorkspace.tsx` 恢复为「逐张框选或点选商品」默认流程（不再在首图完成后强制自动分割其余视角，保留按需点击的自动分割按钮）并更新 `MASK_DEFECTIVE` 引导文案。验证：`npm run typecheck`、`npm run build:server`、本地全量单测与 API 集成 **76/76 通过**、历史真实缓存蒙版零费用离线回归 **3/3 坏图拦截、29/29 好图零误杀**（含闭环耳机 `cand-b01cc0a4` 与断裂杰尼龟 `cand-3b0ed240`）、真实 Chromium 浏览器集成 `npm run test:browser:turntable` 通过。未发起真实付费调用，真实 `fal-ai/sam2/image` 在各类双色/透明瓶盖上的线上一次补全率仍属待实测边界；本轮未自动提交、推送或部署。
+- [ ] **视觉验收边界**：以上防切镜/阴影提示词均为生成意图，真实可灵 4.0 Flash 成片是否彻底消除中途拉近与阴影连续性仍需用新版提示词重新生成并抽帧验收。本轮未自动提交、推送或部署远端镜像。
+
 ## 可灵明确拒绝后的恢复逻辑（2026-11-02）
 
 - 可灵创建任务明确返回 HTTP 429 且未取得任务号时，保留 Bria 已完成结果并记录可恢复状态；只有用户再次恢复时才重新提交可灵，可能产生生成费用。可灵查询返回 429、提交超时、408、5xx 及其他结果不明场景继续保留提交保护，只查询原任务。

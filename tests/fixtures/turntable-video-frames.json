@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "frameNumberBase": 0,
+  "resolution": [720, 1280],
+  "annotation": "以成片显示顺序计帧。first、last 均包含。box 为原画左上角原点的半开像素框，跨帧区间内包络同一个移动部位。逐帧联系表配合原尺寸局部、同款原图与冻结白底图人工判定。uncertain 不计入确定帧命中率。pinholes 同时涵盖首帧透白网和转动过程中保留在物体纹理中的参考图断带；连续软影和真实镜面高光不计为 reflection。",
+  "clips": [
+    {
+      "name": "box",
+      "startView": {"verdict":"match","closestSlot":"front","note":"首帧是宽面，正中央同时有 MATCHA 字样与小枝图案；另外三个角度分别少了大字、显示营养表、或为窄面。"},
+      "sha256": "7b14ce97c11f72940479321f7255e7a31739383b300773b073f28d74fad8a790",
+      "references": {"front":"54922bc13d7f103fe5cbd72c0c98c3a22fee07d6ac5921d86feb3b98d1e3bc06","side1":"5b0c478ac5f226d9a8d80131dc05f57af334c5c1a095ad1de5538ffa543322f4","back":"3378817bae70834404935f7959037763de57890075022474a019b4a29624d77a","side2":"61debcbace3100e3366bec0243ca1adbe37949fbe1890dc99b839f45a46744c2"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":144,"verdict":"good","issues":[],"note":"盒身边缘连续。浅色上盖、金色印字、侧面营养表和随转动变化的光照均与物体相连。"}
+      ]
+    },
+    {
+      "name": "headphones-a",
+      "startView": {"verdict":"mismatch","closestSlot":"side2","note":"首帧只能看到一个圆形金属耳罩，头梁侧看呈竖条。对齐皮革头梁后，耳罩右上方的棕色垫边与弧形支架的落点最接近 side2；front 和 back 均可见两个耳罩。"},
+      "sha256": "56f2493d9ed7da96e24f03e5442cbff155bedeb5350a845334cf41ce3e305e72",
+      "references": {"front":"4cf1c344999a3289e599343b1fba2f5f3bf809528da5a506d4c37a72f94d4674","side1":"0d2b339b3ba4c0abb6d67b84c7555354fd28f5247f52c152b4b57e5725efd185","back":"8c10eabd7921b8c73d4835adb447edad703092a08b8ac3ffea8e3581a859a99f","side2":"6bdf45d9333d9610f78c5a694c4899900f27b512716d7f24320a62833dac979b"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":144,"verdict":"good","issues":[],"note":"头梁中的大空隙、耳垫开口及金属耳罩高光随耳机一同转动，未见白网或遗留背景碎片。"}
+      ]
+    },
+    {
+      "name": "headphones-b",
+      "startView": {"verdict":"mismatch","closestSlot":"side2","note":"与另一条耳机的首帧一样是单耳罩侧视。耳罩右侧露出的棕色边和金属弧架位置最接近 side2；独立悬浮软影不改变朝向判断。"},
+      "sha256": "2d5ac3651e14caa416f5c67da845aa4ce3cbcdc8dd2bfa74915446d3ebab3aaa",
+      "references": {"front":"32c1d52fab9bbf7afef2e7fc17737640094e537aed85f603566a2ba91152eb56","side1":"83241ef451c0bc743f661a03538d36e5ada8e7456d9c46dfe583be11b6b3b529","back":"0ba5a999c72bd43b2042d9e0eecf6a81e016a2f84165211b9cbef9836d3f45a5","side2":"4a603342d1fc3462dc19f0e7b69b16cf689d284f7e2e647de797efe3987ff612"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":144,"verdict":"good","issues":[],"note":"耳机下方一直有渐变椭圆影。影内无清晰桌面纹理；头梁开口、耳罩及高光结构连续。"}
+      ]
+    },
+    {
+      "name": "figure-a",
+      "startView": {"verdict":"mismatch","closestSlot":"side2","note":"首帧朝画面左方，露侧眼，尾巴在画面右方。side2 同向，side1 朝相反方向，front 则双眼、腹甲和两脚正对镜头。"},
+      "sha256": "9912583f1eff2a5b6e468b7eb39da400c93f289772cef1f47fa188073d75f16c",
+      "references": {"front":"92c205ca86dc50c56795593a91866db2667920e06ab193be016186da7add78da","side1":"865b79275be07bb0ef69e7dadf533f5ea3ac05696afa58354f2aff6fc113a446","back":"6eacdb36a236d2ec9b889a6bdeffa04a8d16edae3568c0faefd710c6afcfa79a","side2":"e462784024b25bafec6957f87476ef8d9a510352ddafa97f5381f234258c9d3d"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":0,"verdict":"defect","issues":[{"kind":"shadow-block","box":[255,930,361,997]}],"note":"靠画面左侧的蓝脚下，柔影中突现直角边的亮块。此处属于阴影合成/画面块状异常，无法仅凭成片归因。"},
+        {"first":1,"last":144,"verdict":"good","issues":[],"note":"脚底的矩形亮块消失。未见穿孔、成片黑色桌面反光或贯穿红色花饰的白带。"}
+      ]
+    },
+    {
+      "name": "figure-b",
+      "startView": {"verdict":"mismatch","closestSlot":"side2","note":"首帧朝画面右方，尾巴在左。鼻前黄色背景块及脚下碎片也出现在 side2；front 为双眼朝前。"},
+      "sha256": "6d0607562d670faaee16e7a9da907b1a56c28a26e2773063858c49ad4bd89286",
+      "references": {"front":"e010f55aed7208be698f7c14c05b2b49be3d0dc839e84a2e3ee9e4309340c28a","side1":"a56fa7b91cf5cdb8710f160f60b990a91773344a303e642d5ddfbfb64cf27258","back":"ff41a7a3ff0aa6b60bb84ab056a76c24404c799b631174822e116dc153b97302","side2":"5456791aa7c89a46d5cf763775ea2c8ef3a898aa7d758c73c95038263e27daab"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":1,"verdict":"defect","issues":[{"kind":"reflection","box":[104,786,613,1026]},{"kind":"background-remnant","box":[100,602,302,792]},{"kind":"background-remnant","box":[497,356,610,451]}],"note":"脚下与尾后有保留桌面纹理的黑点/条带，并有局部断裂的影子。尾左侧另有竖向碎片，鼻前悬着黄色背景块。"},
+        {"first":2,"last":2,"verdict":"defect","issues":[{"kind":"reflection","box":[235,790,471,925]},{"kind":"background-remnant","box":[113,639,300,789]},{"kind":"background-remnant","box":[497,356,610,451]}],"note":"脚下大块白斑退去，但脚旁和尾下仍有明确暗色条带，尾左碎片和鼻前黄块仍可见。"},
+        {"first":3,"last":144,"verdict":"good","issues":[],"note":"黄色背景块和离散桌面纹理消失。下方为连续软影，转到正面后花瓣及黄色腹甲保持连续。"}
+      ]
+    },
+    {
+      "name": "figure-c",
+      "startView": {"verdict":"mismatch","closestSlot":"side2","note":"首帧朝画面右方，露侧眼，尾巴在左，手臂覆盖腹甲，腹甲有同样的成排穿孔。side2 具有此轮廓及缺口，front 为正视。"},
+      "sha256": "6c181cbcc4d71c4b55806e0cbb17cda98491a250d8e440416ffa9f1ff8a0095e",
+      "references": {"front":"a368012ab713ad3795f9bf82189277a074abb9626f87df8b01c84b09c97e5a5d","side1":"16da371a940f5563eae1d338520d3cca30eba36fe7b2a451ab211b4d0a58d281","back":"fc208e51c7a60074ea8b6679021f4781b6a86970c459f4a8ddd9c3d4442e5c5a","side2":"1d93effbde4a3e89ce8ba1fc61c1634c5ee855ecadf1a0e75e208f02c2b6ae51"},
+      "frameCount": 145,
+      "fps": "24/1",
+      "frames": [
+        {"first":0,"last":1,"verdict":"defect","issues":[{"kind":"pinholes","box":[212,544,550,868]}],"note":"蓝色手臂周围以及黄色腹甲的颈下、下缘可见成行白孔和网格。"},
+        {"first":2,"last":8,"verdict":"uncertain","issues":[{"kind":"pinholes","box":[509,668,552,770]}],"note":"花饰只露出窄侧面，局部亮斑可能是孔纹延续或宝石反光，不能可靠区分。"},
+        {"first":9,"last":13,"verdict":"defect","issues":[{"kind":"pinholes","box":[473,689,550,785]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":14,"last":18,"verdict":"defect","issues":[{"kind":"pinholes","box":[424,702,534,798]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":19,"last":23,"verdict":"defect","issues":[{"kind":"pinholes","box":[367,715,502,809]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":24,"last":27,"verdict":"defect","issues":[{"kind":"pinholes","box":[321,724,450,812]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":28,"last":31,"verdict":"defect","issues":[{"kind":"pinholes","box":[274,723,403,812]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":32,"last":35,"verdict":"defect","issues":[{"kind":"pinholes","box":[237,715,356,807]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":36,"last":39,"verdict":"defect","issues":[{"kind":"pinholes","box":[207,705,309,799]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":40,"last":43,"verdict":"defect","issues":[{"kind":"pinholes","box":[188,691,265,788]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":44,"last":48,"verdict":"uncertain","issues":[{"kind":"pinholes","box":[177,673,230,773]}],"note":"花饰只露出窄侧面，局部亮斑可能是孔纹延续或宝石反光，不能可靠区分。"},
+        {"first":49,"last":54,"verdict":"uncertain","issues":[{"kind":"pinholes","box":[175,668,200,754]}],"note":"花饰只露出窄侧面，局部亮斑可能是孔纹延续或宝石反光，不能可靠区分。"},
+        {"first":55,"last":118,"verdict":"good","issues":[],"note":"背面和两侧连续可见。肩背与尾部的局部光泽平滑，没有辨认出参考蒙版中的孔阵或脚下桌面反射。"},
+        {"first":119,"last":124,"verdict":"uncertain","issues":[{"kind":"pinholes","box":[525,662,550,758]}],"note":"花饰只露出窄侧面，局部亮斑可能是孔纹延续或宝石反光，不能可靠区分。"},
+        {"first":125,"last":128,"verdict":"uncertain","issues":[{"kind":"pinholes","box":[504,676,552,772]}],"note":"花饰只露出窄侧面，局部亮斑可能是孔纹延续或宝石反光，不能可靠区分。"},
+        {"first":129,"last":133,"verdict":"defect","issues":[{"kind":"pinholes","box":[467,689,548,787]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":134,"last":138,"verdict":"defect","issues":[{"kind":"pinholes","box":[416,703,530,801]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"},
+        {"first":139,"last":144,"verdict":"defect","issues":[{"kind":"pinholes","box":[349,716,496,811]}],"note":"正面红色花饰上复现跨花瓣的浅色断带，随花饰一起运动。与同款原照及其它两条玩偶成片比较，花瓣被条带截断。"}
+      ]
+    }
+  ]
+}

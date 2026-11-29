@@ -17,6 +17,14 @@ CUTOUT_API_USERNAME=admin
 
 直接连接原始 API 镜像时，PATH_PREFIX 留空，BASE_URL 使用原镜像地址。浏览器仍使用独立路径，由 Vite 转换。WEB_ORIGIN 保持实际网页来源 `http://localhost:8080`，不是 API 地址。
 
+## 转台签名素材
+
+转台默认使用 `TURNTABLE_ASSET_MODE=inline`。启用 `signed_url` 时，`PUBLIC_ASSET_BASE_URL` 应为供应商可访问的 HTTPS 网关地址，结尾保留 `/bria-cutout`。应用会追加 `/api/public-assets/` 与短期签名。当前公司入口为内网 HTTP，使用签名模式还需要配置对外 HTTPS 入口。
+
+仓库的 Nginx 片段为签名素材设置了专用子路径。它将请求转发到容器的 `/api/public-assets/`，保留应用验签和通用代理设置，并在这个路径内关闭访问日志，将错误日志定向到 `/dev/null`。普通 API 继续使用站点原有日志。外层网关或 CDN 也需针对该路径省略完整请求 URI。[Nginx 访问日志文档](https://nginx.org/en/docs/http/ngx_http_log_module.html#access_log)
+
+Nginx 片段由主机单独管理。更新 `deploy/standalone/nginx-api-location.conf` 后，在主机上用 `nginx -t` 检查完整配置，生效需要重新加载 Nginx。
+
 ## 服务器配置
 
 - Compose（2026-10-30 更新）：`/home/jupiterdev/services/bria-video-cutout/backend-20261030-download-v3/compose.yaml`。

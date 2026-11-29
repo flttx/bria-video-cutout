@@ -1,5 +1,26 @@
 # Bria 视频抠图方案：事实依据与来源
 
+## 2026-11-28 SAM 2 与可灵 4.0 Flash 多角度转台视频
+
+- **用户需求：**在独立服务端 API 与 Web 工作台新增「360° 转台视频」链路：多角度商品图（推荐正面 + 两侧 + 背面 4 张，最少 2 张，最多 8 张）→ 首图点/框选区 → 补图并行自动分割与确定性几何筛选 → 统一公共画幅、中轴与地面线的二维白底 + 接触阴影合成 → 可灵 4.0 Flash 导出 9:16、720×1280、6 秒、SDR、无音轨 H.264 MP4；不引入三维建模或额外多模态判别模型；现有视频抠图与单图 Bria→可灵 3.0 链路保持兼容。
+- **官方事实（已附直达链接）：**
+  - [fal.ai SAM 2 点/框分割 (`fal-ai/sam2/image`)](https://fal.ai/models/fal-ai/sam2/image/api)：队列提交 `POST https://queue.fal.run/fal-ai/sam2/image`，鉴权头 `Authorization: Key ${FAL_API_KEY}`，接受 `image_url`、`prompts[{x,y,label}]`、`box_prompts[{x_min,y_min,x_max,y_max}]`、`apply_mask=false`、`output_format="png"`，输出 `image.url`。
+  - [fal.ai SAM 2 自动分割 (`fal-ai/sam2/auto-segment`)](https://fal.ai/models/fal-ai/sam2/auto-segment/api)：队列提交 `POST https://queue.fal.run/fal-ai/sam2/auto-segment`，输出 `individual_masks[]`。
+  - [fal.ai Model APIs 定价口径](https://fal.ai/docs/documentation/model-apis/pricing)：按模型计费单位计费，响应头/账单为准。
+  - [可灵 4.0 Flash 全能参考视频](https://klingai.com/document-api/api/video/4-0-flash/video-omni.md)：中国区端点 `POST https://api-beijing.klingai.com/omni-video/kling-4.0-flash`，`contents` 支持 `first_frame` + 多张 `refer_image`（带 `id`）+ 引用 `@id` 的 `prompt`；`settings` 为 `resolution: "720p"`、`duration: 6`、`aspect_ratio: "9:16"`（无 `audio: "off"` 选项，因此返回视频可能含音轨）；`options` 支持 `external_task_id` 与 `watermark_info: { enabled: false }`。
+  - [可灵基础视频 API 定价](https://klingai.com/document-api/pricing/base/video.md)：Kling 4.0 Flash 仅支持 720p SDR；无输入视频时按输出时长计费 **0.6 积分/秒**（6 秒 = **3.6 积分/条**）。
+- **工程选择：**
+  - 路由与持久化完全隔离于 `/api/turntable-drafts`、`/api/turntable-jobs` 及 `data/turntable-{drafts,jobs,ops,metrics}`；同时支持 `PATCH` 与 `POST + X-HTTP-Method-Override: PATCH` 兼容低版本 Android；所有 JSON 响应 ≤64 KiB、禁内嵌 base64；通过认证主体 `principal` 隔离草稿/任务/图片，跨主体统一 404。
+  - 候选几何筛选（`turntable-filter.ts`）与公共画幅/统一地面线/接触阴影合成（`turntable-compose.ts`）均为服务端确定性实现，不按居中/最大面积/单侧触边自动选物，不自动合并分离部件；所有阈值起点在实测样片中校准。
+  - 付费防重沿用账号 + `operationId` 幂等、先落盘 `submissionAttempted` 与 `externalTaskId="tt-<jobId>"` 后请求；超时/408/5xx/丢响应/崩溃重启只按 `external_task_ids` 查询，明确 HTTP 429 无任务号仅在用户显式 `/resume` 时重提。
+  - 导出阶段默认执行无损去音轨重封装（`remux_strip_audio`）或非标流规范化转码（`transcode_h264`），偏离 9:16 超 0.05 拒收，并以 FFprobe + `ffmpeg -xerror -f null -` 全帧解码验收。
+  - 支持 `TURNTABLE_ASSET_MODE=inline`（默认 Data URI / 纯 Base64）与 `signed_url`（HMAC-SHA256 短期签名 `/api/public-assets/:token`）双供给模式；`KLING_FLASH_ENABLED` 默认 `false` 显式开启。
+  - **2026-11-29 框选断裂质检与自动补全（工程选择，非 fal.ai 官方机制）**：复用官方 [fal.ai SAM 2 点/框分割 (`fal-ai/sam2/image`)](https://fal.ai/models/fal-ai/sam2/image/api) 同时接受 `box_prompts` 与 `prompts[{x,y,label}]` 的能力，在纯 `box` 模式及 `guideFromPrimary` 首次返回发生多块连通分量断裂（或经 RGB 框外背景环带色差复核的单连通巨型封闭内洞）时，服务端自动最多重试 **1 次**（缺失腹地正点 + 既有大块内部锚点），并通过非背景/框内占比/安全桥接并集三道确定性闸门验收；对无断裂的纯边缘留白（如纯透明瓶盖且单连通）保守不盲目打点，避免误吸背景。真实上游线上一次补全率与耗时属**待实测**边界。
+- **2026-11-28 真实上游实测结论：**
+  - `fal-ai/sam2/image` 与 `fal-ai/sam2/auto-segment` 均实测接受 `inline` Data URI（`data:image/png;base64,...`），单次队列耗时约 5–52 秒（含冷启动），本轮响应未携带 `x-fal-billing-units` / `x-fal-cost-usd` 响应头（实际费用以 fal 控制台账单为准）。
+  - `POST https://api-beijing.klingai.com/omni-video/kling-4.0-flash` 实测接受 4 张 720×1280 纯 Base64 输入（1 张 `first_frame` + 3 张 `refer_image`），`GET /tasks?task_ids=...` 状态字段与 `kling-3.0` 一致；单次生成耗时约 66.2 秒，输出可直接走 `remux_strip_audio` 无损去音轨并通过 720×1280、6.042s、SDR H.264 全帧解码验收。
+  - 真实马克杯成片抽帧检查发现约 3 秒处出现镜头突然拉近变焦（外观与 360° 朝向吻合，但景别不恒定），不能把接口成功等同于视觉验收通过；提示词防变焦约束与实拍样本筛选阈值仍属待继续优化项。
+
 ## 2026-10-30 Bria 白底图片接可灵图生视频
 
 - **用户需求：**完善 Bria 图片白底流程，接入可灵生成视频，增加服务端可灵环境变量文件。与 Tripo 图生 3D/录制流程独立。

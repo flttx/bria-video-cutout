@@ -12,6 +12,7 @@ import type { TripoImageGateway, TripoRegion } from './tripo.js';
 import { command } from './media.js';
 import { validId } from './model.js';
 import type { Store } from './store.js';
+import { assertOwner } from './http-media.js';
 
 // Engineering budgets, not Bria API limits. PNG/JPEG only in the first release.
 export const IMAGE_MAX_BYTES=20*1024*1024;
@@ -24,7 +25,7 @@ function providerName(value:unknown):ImageProvider {
   throw new AppError('IMAGE_PROVIDER','图片 API 仅支持 Bria 或 Tripo。');
 }
 export interface ImageRecord {
-  id:string;filename:string;meta:ImageMeta;createdAt:string;updatedAt:string;
+  id:string;owner?:string;filename:string;meta:ImageMeta;createdAt:string;updatedAt:string;
   sourceId?:string;provider?:ImageProvider;region?:TripoRegion;model?:string;fileToken?:string;outputMeta?:ImageMeta;
   state:'uploaded'|'queued'|'submitting'|'processing'|'downloading'|'composing'|'completed'|'failed';
   providerStatus?:string;lastCheckedAt?:string;
@@ -107,7 +108,7 @@ export class ImagePipeline {
     const variantId=`${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`;
     try{return await this.store.get<ImageRecord>('image-jobs',variantId);}
     catch(error){if(!(error instanceof AppError)||error.code!=='NOT_FOUND')throw error;}
-    return {id:variantId,sourceId:source.id,provider,filename:source.filename,meta:source.meta,state:'uploaded',createdAt:source.createdAt,updatedAt:source.updatedAt};
+    return {id:variantId,owner:source.owner,sourceId:source.id,provider,filename:source.filename,meta:source.meta,state:'uploaded',createdAt:source.createdAt,updatedAt:source.updatedAt};
   }
   async idle(){await this.queue;}
   private async save(item:ImageRecord) {item.updatedAt=new Date().toISOString();await this.store.save('image-jobs',item);}
@@ -201,19 +202,27 @@ export function registerImageRoutes(app:FastifyInstance,engine:ImagePipeline) {
       let filename=String(request.headers['x-video-filename']??'image.png');
       try{filename=decodeURIComponent(filename);}catch{filename='image.png';}
       filename=filename.replace(/[\\/\0-\x1f\x7f]/g,'_').slice(-160)||'image.png';
-      const now=new Date().toISOString(),item:ImageRecord={id,filename,meta,state:'uploaded',createdAt:now,updatedAt:now};
+      const now=new Date().toISOString(),item:ImageRecord={id,owner:request.principal,filename,meta,state:'uploaded',createdAt:now,updatedAt:now};
       await rm(source,{force:true});await engine.store.save('image-jobs',item);
       return reply.code(201).send(imageView(item));
     }catch(error){await rm(folder,{recursive:true,force:true});throw error;}
   });
-  app.get('/api/images',async()=> (await engine.store.list<ImageRecord>('image-jobs')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20).map(imageView));
-  app.get<{Params:{id:string};Querystring:{provider?:string}}>('/api/images/:id',async request=>imageView(await engine.get(request.params.id,request.query.provider===undefined?undefined:providerName(request.query.provider))));
+  app.get('/api/images',async request=> (await engine.store.list<ImageRecord>('image-jobs')).filter(row=>!row.owner||row.owner===request.principal).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20).map(imageView));
+  app.get<{Params:{id:string};Querystring:{provider?:string}}>('/api/images/:id',async request=>{
+    const item=await engine.get(request.params.id,request.query.provider===undefined?undefined:providerName(request.query.provider));
+    assertOwner(item.owner,request.principal);
+    return imageView(item);
+  });
   app.post<{Params:{id:string}}>('/api/images/:id/process',async(request,reply)=>{
     const body=object(request.body??{});
-    return reply.code(202).send(imageView(await engine.start(request.params.id,body.provider===undefined?undefined:providerName(body.provider))));
+    const provider=body.provider===undefined?undefined:providerName(body.provider);
+    const existing=await engine.get(request.params.id,provider);
+    assertOwner(existing.owner,request.principal);
+    return reply.code(202).send(imageView(await engine.start(request.params.id,provider)));
   });
   for(const variant of ['source','file'] as const)app.get<{Params:{id:string};Querystring:{download?:string}}>(`/api/images/:id/${variant}`,async(request,reply)=>{
     const item=await engine.store.get<ImageRecord>('image-jobs',validId(request.params.id));
+    assertOwner(item.owner,request.principal);
     if(variant==='file'&&item.state!=='completed')throw new AppError('IMAGE_NOT_READY','图片尚未完成处理。',409);
     const file=engine.store.path('images',variant==='source'?(item.sourceId??item.id):item.id,variant==='source'?'source.png':'white.png');
     return reply.type('image/png').header('Content-Length',(await stat(file)).size)

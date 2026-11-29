@@ -1,5 +1,22 @@
 # Bria API 接口契约
 
+## SAM 2 与可灵 4.0 Flash 图片转台 API（2026-11-28，工程契约）
+
+完整技术方案见 [SAM2与可灵Flash转台API技术方案.md](./SAM2与可灵Flash转台API技术方案.md)，官方依据与事实分层见 [SOURCES.md](./SOURCES.md)。
+
+- **鉴权与兼容**：复用既有 Basic / Proxy 认证与 `Cache-Control: no-store`；CORS 与 `onRequest` 守卫同时覆盖 `POST` 与 `PATCH`（均须携带 `X-Cutout-Client: 1` 及匹配 `Origin`）；支持 `POST /api/turntable-drafts/:id` + `X-HTTP-Method-Override: PATCH` 兼容低版本 Android。所有草稿/任务/新上传图片写入认证主体 `owner`，跨主体访问返回 `404`。
+- **能力探测**：`GET /api/health` 增量返回 `turntable: { protocolVersion: 1, enabled, capabilities: { sam2PointBox, sam2AutoSegment, klingFlash720p, localMaskRepair }, limits: { maxViews: 8, minViewsForGeneration: 1, recommendedViews: 4, maxPointsPerRequest: 64 } }`。未配置 `FAL_API_KEY` 或未显式开启 `KLING_FLASH_ENABLED=true` 时对应能力为 `false`，不影响原有视频/图片服务。
+- **主要路由**：
+  - `POST /api/turntable-drafts` / `GET /api/turntable-drafts` / `GET /api/turntable-drafts/:id`：创建、列出（最多 20 条）与查询草稿；单图可保存和生成，选区就绪状态由 `readyForGeneration` 表示。
+  - `PATCH /api/turntable-drafts/:id`（兼容 `POST` + `X-HTTP-Method-Override: PATCH`）：携带 `expectedRevision` 乐观锁更新名称、排序、角色、增删/替换视图、主图/起始视角及零费用切换缓存候选 `selectCandidates`；版本冲突返回 `409 REVISION_CONFLICT` 附 `latestDraft`。
+  - `POST /api/turntable-drafts/:id/views/:viewId/segment`：触发单视图 SAM 2 分割（`point` / `box` / `auto`），按账号 + `operationId` 持久化幂等；空框 `< 4px` 返回 `422 EMPTY_BOX`；迟到旧 `viewRevision` 结果入候选缓存但不覆盖用户新选区。
+  - 新分割候选出现成排针孔、轮廓破裂或脚下碎影时，服务端结合原图边缘与颜色重算前景。修复候选在原图尺寸上沿轮廓窄带精修，再按最终蒙版计算前景像素数、包围框和白底预览。主体大面积丢失时可参考同一草稿中两张不同原照的已验证选区。最终像素须满足当前点选及选框约束。候选响应中的 `repaired: true` 表示已写入本地修复像素。使用「修复整组选区」也可升级此前按旧算法修复的候选。
+  - 支持该能力的服务在 `/api/health` 返回 `turntable.capabilities.localMaskRepair: true`。旧草稿可通过 `PATCH /api/turntable-drafts/:id` 提交 `{ expectedRevision, repairSelectedMasks: [viewId, ...] }`，服务端复查指定视角，保留原候选，将成功修复的候选设为当前选区并更新预览。该操作仅在本地执行。
+  - 若在创建任务时才发现历史选区有缺陷，服务端先尝试修复，返回 `422 UNRESOLVED_VIEWS` 和可刷新的 `latestDraft`。已修视角在 `unresolvedViews` 中标为 `MASK_REPAIRED_REVIEW`，用户查看新预览后可再次生成。未能可靠修复的视角标为 `MASK_DEFECTIVE`，可切换候选或补点重新识别。已有平台任务号的旧任务继续使用原快照。
+  - `GET /api/turntable-drafts/:id/views/:viewId/candidates/:candidateId/mask` 与 `GET /api/turntable-drafts/:id/views/:viewId/preview?size=thumb|full`：按需拉取灰度 PNG 蒙版（修复边缘可含中间透明度）与按公共画幅/统一地面线合成的白底+接触阴影 PNG，JSON 响应严禁内嵌 base64。
+  - `POST /api/turntable-jobs` / `GET /api/turntable-jobs` / `GET /api/turntable-jobs/:id` / `POST /api/turntable-jobs/:id/resume` / `GET /api/turntable-jobs/:id/file`：按 `draftId + revision + operationId` 冻结不可变快照并提交可灵 4.0 Flash；至少需要一个视角，未处理视图返回 `422 UNRESOLVED_VIEWS`；付费提交前持久化 `externalTaskId` 与 `submissionAttempted`，丢失响应/重启仅查回原任务不重提，明确 HTTP 429 无任务号仅显式 `/resume` 重提；导出阶段去除音轨并通过 FFprobe（720×1280、6±0.5s、SDR、单视频轨 H.264 yuv420p）+ 全帧解码验收；`/file` 支持 Range 206/416 与 `?download=1`。
+  - `GET /api/public-assets/:token`（仅 `TURNTABLE_ASSET_MODE=signed_url` 时启用）：免 Basic 认证但强 HMAC-SHA256 限时验签（默认 15 分钟），仅限读取白名单文件，失败统一 `404`。
+
 ## 独立服务端接入（2026-10-28，工程契约）
 
 ### 结果下载与图片阶段（2026-10-30，工程约定）

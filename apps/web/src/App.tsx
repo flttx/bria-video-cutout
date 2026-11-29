@@ -1,5 +1,6 @@
 import useProcessing from "./useProcessing";
 import ImageWhite from './ImageWhite';
+import TurntableWorkspace from './TurntableWorkspace';
 import { nativeEnabled } from './browser/native';
 import GuidedTour, { type TourStep } from "./GuidedTour";
 import { api, importVideo, previewVideo, serverEnabled } from "./api";
@@ -41,7 +42,7 @@ function formatTime(time: number): string {
 }
 
 export default function App() {
-  const [tool,setTool]=useState<'video'|'image'>('video');
+  const [tool,setTool]=useState<'video'|'image'|'turntable'>('video');
   const viewerRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -313,8 +314,10 @@ export default function App() {
       <nav className="tool-switch" aria-label="处理类型">
         <button className="outline-button" aria-pressed={tool==='video'} onClick={()=>setTool('video')}>视频抠图</button>
         <button className="outline-button" aria-pressed={tool==='image'} onClick={()=>{viewerRef.current?.querySelectorAll('video').forEach(video=>video.pause());setGuideMode(null);setTool('image');}}>图片白底</button>
+        <button className="outline-button" aria-pressed={tool==='turntable'} onClick={()=>{viewerRef.current?.querySelectorAll('video').forEach(video=>video.pause());setGuideMode(null);setTool('turntable');}}>360° 转台视频</button>
       </nav>
       {tool==='image'&&<ImageWhite/>}
+      {tool==='turntable'&&<TurntableWorkspace/>}
       <div hidden={tool!=='video'}>
       <div className="workspace">
         <aside className="controls-panel" aria-label="参数设置">

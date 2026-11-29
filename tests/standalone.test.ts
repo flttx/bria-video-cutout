@@ -12,6 +12,32 @@ import { command } from '../apps/api/src/media.js';
 import type { JobRecord, ExportRecord } from '../apps/api/src/model.js';
 
 const proxyToken='synthetic-proxy-token-for-tests-only';
+test('Compose keeps the API on loopback with either the default or company gateway port', async t => {
+  const version = spawnSync('docker', ['compose', 'version', '--short'], { encoding: 'utf8' });
+  if (version.error || version.status !== 0) return t.skip('Docker Compose CLI unavailable');
+  const directory = resolve('.tmp', 'standalone-tests', randomUUID());
+  await mkdir(directory, { recursive: true });
+  const compose = resolve(directory, 'compose.yaml');
+  await copyFile(resolve('deploy/standalone/compose.yaml'), compose);
+  const env = { ...process.env };
+  delete env.CUTOUT_HOST_PORT;
+  delete env.COMPOSE_PROJECT_NAME;
+  for (const published of ['3001', '28084']) {
+    const configFile = resolve(directory, '.env');
+    await writeFile(configFile, published === '3001' ? '' : 'CUTOUT_HOST_PORT=28084\n');
+    const result = spawnSync('docker', ['compose', '--env-file', configFile, '-f', compose, 'config', '--format', 'json'], { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, 'Compose template must render without a Docker daemon');
+    const { services, volumes } = JSON.parse(result.stdout);
+    assert.equal(services.api.ports.length, 1);
+    const [port] = services.api.ports;
+    assert.equal(port.host_ip, '127.0.0.1');
+    assert.equal(String(port.published), published);
+    assert.equal(port.target, 3001);
+    assert.ok(services.api.healthcheck.test.some((part: string) => part.includes('127.0.0.1:3001/api/health')));
+    assert.equal(volumes.media.name, 'bria-cutout-server_media');
+  }
+});
+
 test('standalone loads only explicit private config and runtime values win',async t=>{
   const file=resolve('.tmp',`env-${randomUUID()}.env`);
   await writeFile(file,'BRIA_API_TOKEN=synthetic-file-token\nWEB_ORIGIN=https://file.example\n');
@@ -27,7 +53,8 @@ test('standalone configuration fails closed; local mode stays loopback',()=>{
   const env={CUTOUT_DEPLOYMENT:'standalone',BRIA_TRANSPORT:'direct',BRIA_API_TOKEN:'synthetic',WEB_ORIGIN:'https://cutout.example.com',CUTOUT_PROXY_TOKEN:proxyToken,DATA_DIR:'/app/data'};
   assert.equal(deploymentSettings(env).host,'0.0.0.0');
   for(const origin of ['http://localhost:8080','http://127.0.0.1:8080','http://[::1]:8080'])assert.equal(deploymentSettings({...env,WEB_ORIGIN:origin}).access?.origin,origin);
-  assert.equal(deploymentSettings({}).host,'127.0.0.1');
+  assert.equal(deploymentSettings({}).host,'0.0.0.0');
+  assert.equal(deploymentSettings({API_HOST:'127.0.0.1'}).host,'127.0.0.1');
   assert.equal(deploymentSettings({...env,CUTOUT_ACCESS_MODE:'basic',CUTOUT_API_PASSWORD:proxyToken}).access?.mode,'basic');
   assert.throws(()=>deploymentSettings({...env,CUTOUT_ACCESS_MODE:'basic',CUTOUT_API_PASSWORD:''}));
   assert.throws(()=>deploymentSettings({...env,CUTOUT_ACCESS_MODE:'invalid'}));

@@ -27,12 +27,12 @@ export interface BriaGateway {
   download(url: string, file: string, maxBytes?:number): Promise<void>;
 }
 // Never log upstream bodies, fetch errors or signed URLs.
-export async function trustedMediaUrl(value:string):Promise<URL> {
+export async function trustedMediaUrl(value:string,label="Bria"):Promise<URL> {
   let url:URL;
-  try { url=new URL(value); } catch { throw new AppError("INVALID_UPSTREAM_URL","Bria 返回的文件地址无效。",502); }
-  if(url.protocol!=="https:" || url.username || url.password || (url.port && url.port!=="443") || isIP(url.hostname)) throw new AppError("INVALID_UPSTREAM_URL","Bria 返回的文件地址不安全。",502);
+  try { url=new URL(value); } catch { throw new AppError("INVALID_UPSTREAM_URL",`${label} 返回的文件地址无效。`,502); }
+  if(url.protocol!=="https:" || url.username || url.password || (url.port && url.port!=="443") || isIP(url.hostname)) throw new AppError("INVALID_UPSTREAM_URL",`${label} 返回的文件地址不安全。`,502);
   const addresses=await lookup(url.hostname,{all:true});
-  if(!addresses.length || addresses.some(({address})=>address.includes(":") ? /^(::|fc|fd|fe80)/i.test(address) : /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address))) throw new AppError("INVALID_UPSTREAM_URL","Bria 文件地址无法安全访问。",502);
+  if(!addresses.length || addresses.some(({address})=>address.includes(":") ? /^(::|fc|fd|fe80)/i.test(address) : /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address))) throw new AppError("INVALID_UPSTREAM_URL",`${label} 文件地址无法安全访问。`,502);
   return url;
 }
 export async function uploadFile(file:string,grant:Pick<UploadGrant,"upload_url"|"upload_fields">,transport:typeof fetch=fetch):Promise<void> {
@@ -49,7 +49,7 @@ export async function uploadFile(file:string,grant:Pick<UploadGrant,"upload_url"
     if(!response.ok) throw new BriaCallError("BRIA_UPLOAD_FAILED",`Bria 文件上传失败（HTTP ${response.status}）。`,{operation:'media_upload',stage:'http',elapsedMs:Date.now()-started,httpStatus:response.status});
   } catch(e) { if(e instanceof AppError) throw e; throw new BriaCallError("BRIA_UPLOAD_FAILED","Bria 文件上传中断，请稍后恢复。",{operation:'media_upload',stage:'network',elapsedMs:Date.now()-started,networkCode:safeNetworkCode(e)}); }
 }
-export async function downloadFile(url:string,file:string,transport:typeof fetch=fetch,maxBytes=4_000_000_000):Promise<void> {
+export async function downloadFile(url:string,file:string,transport:typeof fetch=fetch,maxBytes=4_000_000_000,label="Bria"):Promise<void> {
   const started=Date.now();
   const temp=file+".part";
   const deadline=AbortSignal.timeout(600000);
@@ -64,12 +64,12 @@ export async function downloadFile(url:string,file:string,transport:typeof fetch
     let current=url;
     let response:Response|undefined;
     for(let i=0;i<4;i++) {
-      response=await transport(await trustedMediaUrl(current),{redirect:"manual",signal});
+      response=await transport(await trustedMediaUrl(current,label),{redirect:"manual",signal});
       if(response.status>=300 && response.status<400 && response.headers.get("location")) { current=new URL(response.headers.get("location")!,current).href; await response.body?.cancel(); continue; }
       break;
     }
-    if(response?.status===401||response?.status===403||response?.status===404||response?.status===410)throw new AppError("RESULT_EXPIRED","Bria 结果不可访问或已过期，请核对原任务；不会自动重新抠图。",410);
-    if(!response?.ok || !response.body) throw new AppError("RESULT_DOWNLOAD","Bria 结果下载失败，可恢复任务重新获取。",502);
+    if(response?.status===401||response?.status===403||response?.status===404||response?.status===410)throw new AppError("RESULT_EXPIRED",`${label} 结果不可访问或已过期，请核对原任务；不会自动重新生成。`,410);
+    if(!response?.ok || !response.body) throw new AppError("RESULT_DOWNLOAD",`${label} 结果下载失败，可恢复任务重新获取。`,502);
     let size=0;
     touch();
     const limit=new Transform({transform(chunk:Buffer,_encoding,callback){touch();size+=chunk.length;callback(size>maxBytes ? new AppError("RESULT_TOO_LARGE","结果文件超过本地下载保护上限。",413):null,chunk);}});

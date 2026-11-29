@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
-import { createReadStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AppError, object, publicError } from './errors.js';
+import { sendRangeFile } from './http-media.js';
 import type { ImagePipeline, ImageRecord } from './images.js';
 import { frameKlingImage } from './image-framing.js';
 import type { ImageFraming } from './image-framing.js';
@@ -132,16 +132,7 @@ export function registerImageVideoRoutes(app:FastifyInstance,engine:ImageVideoPi
   app.get<{Params:{id:string};Querystring:{download?:string}}>('/api/image-videos/:id/file',async(request,reply)=>{
     const item=await engine.store.get<ImageVideoRecord>('image-videos',validId(request.params.id));
     if(item.state!=='completed')throw new AppError('KLING_VIDEO_NOT_READY','视频尚未生成完成。',409);
-    const file=engine.store.path('image-videos',item.id,'result.mp4'),size=(await stat(file)).size;
-    reply.type('video/mp4').header('Accept-Ranges','bytes').header('Content-Disposition',`${request.query.download==='1'?'attachment':'inline'}; filename="kling-white-${item.id.slice(0,8)}.mp4"`);
-    let start=0,end=size-1;
-    if(request.headers.range){
-      const match=/^bytes=(\d*)-(\d*)$/.exec(request.headers.range);
-      if(!match||(!match[1]&&!match[2]))return reply.code(416).header('Content-Range',`bytes */${size}`).send();
-      if(!match[1])start=Math.max(0,size-Number(match[2]));else{start=Number(match[1]);if(match[2])end=Math.min(size-1,Number(match[2]));}
-      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||start>=size)return reply.code(416).header('Content-Range',`bytes */${size}`).send();
-      reply.code(206).header('Content-Range',`bytes ${start}-${end}/${size}`);
-    }
-    return reply.header('Content-Length',end-start+1).send(createReadStream(file,{start,end}));
+    return sendRangeFile(request,reply,engine.store.path('image-videos',item.id,'result.mp4'),'video/mp4',
+      `${request.query.download==='1'?'attachment':'inline'}; filename="kling-white-${item.id.slice(0,8)}.mp4"`);
   });
 }

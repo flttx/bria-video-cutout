@@ -13,6 +13,19 @@ import { ImagePipeline } from './images.js';
 import type { TripoImageGateway } from './tripo.js';
 import { ImageVideoPipeline } from './image-videos.js';
 import type { KlingGateway } from './kling.js';
+import type { FalConfig } from './fal.js';
+import { TurntableAssetProvider } from './turntable-assets.js';
+import { TurntableMetrics } from './turntable-metrics.js';
+import { TURNTABLE_LIMITS, TurntableDraftPipeline } from './turntable-drafts.js';
+import { TurntableJobPipeline } from './turntable-jobs.js';
+
+export interface TurntablePipelineOptions {
+  fal?: FalConfig;
+  flashEnabled?: boolean;
+  assets?: TurntableAssetProvider;
+  pollMs?: number;
+  timeoutMs?: number;
+}
 
 export function jobView(job:JobRecord) {
   return { id:job.id, state:job.state, input:job.input, createdAt:job.createdAt, updatedAt:job.updatedAt, exportId:job.exportId, error:job.error, canResume:job.canResume??false, reusable:job.artifact!=="direct", warning:job.warning, sourceMeta:job.sourceMeta&&{width:job.sourceMeta.width,height:job.sourceMeta.height,fps:job.sourceMeta.fps} };
@@ -23,12 +36,38 @@ export function exportView(item:ExportRecord) {
 export class Pipeline {
   readonly images:ImagePipeline;
   readonly imageVideos:ImageVideoPipeline;
+  readonly turntableAssets:TurntableAssetProvider;
+  readonly turntableMetrics:TurntableMetrics;
+  readonly turntableDrafts:TurntableDraftPipeline;
+  readonly turntableJobs:TurntableJobPipeline;
   private queue:Promise<void>=Promise.resolve();
   private mutation:Promise<void>=Promise.resolve();
   private active=new Set<string>();
-  constructor(readonly store:Store,private readonly bria:BriaGateway|undefined,private readonly pollMs=5000,private readonly pollTimeout=1_800_000,private readonly gateways:Partial<Record<"direct"|"cloud",BriaGateway>>={},tripo?:TripoImageGateway,kling?:KlingGateway) {
+  constructor(
+    readonly store:Store,
+    private readonly bria:BriaGateway|undefined,
+    private readonly pollMs=5000,
+    private readonly pollTimeout=1_800_000,
+    private readonly gateways:Partial<Record<"direct"|"cloud",BriaGateway>>={},
+    tripo?:TripoImageGateway,
+    kling?:KlingGateway,
+    turntable?:TurntablePipelineOptions,
+  ) {
     this.images=new ImagePipeline(store,bria,pollMs,pollTimeout,tripo);
     this.imageVideos=new ImageVideoPipeline(store,this.images,kling,pollMs,pollTimeout);
+    this.turntableAssets=turntable?.assets??new TurntableAssetProvider({mode:'inline'});
+    this.turntableMetrics=new TurntableMetrics(store.root);
+    this.turntableDrafts=new TurntableDraftPipeline(store,turntable?.fal,this.turntableAssets,this.turntableMetrics);
+    this.turntableJobs=new TurntableJobPipeline(
+      store,
+      this.turntableDrafts,
+      kling,
+      !!turntable?.flashEnabled,
+      this.turntableAssets,
+      this.turntableMetrics,
+      turntable?.pollMs??pollMs,
+      turntable?.timeoutMs??pollTimeout,
+    );
   }
   private gateway(job:JobRecord) {
     const mode=job.transport??"direct";
@@ -51,7 +90,17 @@ export class Pipeline {
       console.error("LOCAL_JOB_STORAGE_FAILURE");
     }).finally(()=>this.active.delete(key));
   }
-  async idle() {await this.queue;await this.images.idle();await this.imageVideos.idle();}
+  get turntableHealth() {
+    const sam2 = this.turntableDrafts.available;
+    const flash = this.turntableJobs.available;
+    return {
+      protocolVersion: 1,
+      enabled: sam2 && flash,
+      capabilities: { sam2PointBox: sam2, sam2AutoSegment: sam2, klingFlash720p: flash, localMaskRepair: true },
+      limits: TURNTABLE_LIMITS,
+    };
+  }
+  async idle() {await this.queue;await this.images.idle();await this.imageVideos.idle();await this.turntableDrafts.idle();await this.turntableJobs.idle();}
   async setHistoryRemoved(id:string,removed:boolean):Promise<void> {
     await this.exclusive(async()=>{
       const job=await this.store.get<JobRecord>("jobs",validId(id));
@@ -69,6 +118,8 @@ export class Pipeline {
   async initialize() {
     await this.images.initialize();
     await this.imageVideos.initialize();
+    await this.turntableDrafts.initialize();
+    await this.turntableJobs.initialize();
     const jobs=await this.store.list<JobRecord>("jobs");
     for(const job of jobs) {
       if(job.state!=="completed"&&job.state!=="failed") this.enqueue(`job:${job.id}`,()=>this.run(job.id));

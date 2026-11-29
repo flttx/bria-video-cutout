@@ -48,16 +48,43 @@ export interface ExportResult {
   meta?:{width:number;height:number;duration:number;fps:number;hasAudio:boolean};
   error?:{code:string;message:string};
 }
-export class ApiError extends Error {constructor(message:string,readonly status:number){super(message);}}
+export class ApiError extends Error {
+  constructor(message:string,readonly status:number,readonly code?:string,readonly data?:unknown){super(message);}
+}
 export async function api<T>(path:string,body?:unknown,signal?:AbortSignal):Promise<T> {
   if(serverEnabled)return parseResponse<T>(await fetch(apiUrl(path),{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',headers:body===undefined?{}:{'Content-Type':'application/json','X-Cutout-Client':'1'},body:body===undefined?undefined:JSON.stringify(body),signal:signal??AbortSignal.timeout(600000)}));
   try{return await (await import('./browser/pipeline')).browserApi(path,body,signal) as T;}catch(error){if(error instanceof Error && 'statusCode' in error)throw new ApiError(error.message,Number(error.statusCode));throw error;}
 }
+export async function patchApi<T>(path:string,body:unknown,signal?:AbortSignal):Promise<T> {
+  if(!serverEnabled)throw new ApiError('转台功能仅在服务器处理模式下可用。',503);
+  return parseResponse<T>(await fetch(apiUrl(path),{
+    method:'PATCH',
+    credentials:'same-origin',
+    redirect:'error',
+    headers:{'Content-Type':'application/json','X-Cutout-Client':'1'},
+    body:JSON.stringify(body),
+    signal:signal??AbortSignal.timeout(60000),
+  }));
+}
+export async function uploadImageFile<T>(file:File,signal?:AbortSignal):Promise<T> {
+  if(!serverEnabled)throw new ApiError('图片上传仅在服务器处理模式下可用。',503);
+  const response=await fetch(apiUrl('/api/images'),{
+    method:'POST',
+    credentials:'same-origin',
+    redirect:'error',
+    headers:{'Content-Type':'application/octet-stream','X-Cutout-Client':'1','X-Video-Filename':encodeURIComponent(file.name)},
+    body:file,
+    signal:signal??AbortSignal.timeout(120000),
+  });
+  return parseResponse<T>(response);
+}
 export async function parseResponse<T>(response:Response):Promise<T> {
   const data:unknown=await response.json().catch(()=>null);
   if(!response.ok) {
-    const message=data&&typeof data==="object"&&"message"in data&&typeof data.message==="string"?data.message:`请求失败（HTTP ${response.status}）。`;
-    throw new ApiError(message,response.status);
+    const obj=data&&typeof data==="object"?data as Record<string,unknown>:null;
+    const message=typeof obj?.message==="string"?obj.message:`请求失败（HTTP ${response.status}）。`;
+    const code=typeof obj?.code==="string"?obj.code:undefined;
+    throw new ApiError(message,response.status,code,data);
   }
   return data as T;
 }

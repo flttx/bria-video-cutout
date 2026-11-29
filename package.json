@@ -15,6 +15,7 @@
     "test:server": "node --import tsx --test tests/standalone.test.ts",
     "test:browser:server": "npm run build:server && node --import tsx tests/server-browser.integration.mjs",
     "test:browser:images": "npm run build:server && node --import tsx tests/images-browser.integration.mjs",
+    "test:browser:turntable": "npm run build:server && node --import tsx tests/turntable-browser.integration.mjs",
     "dev": "npm run dev -w apps/web",
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web && npm run typecheck -w apps/worker",
     "build": "npm run build -w apps/api && npm run build -w apps/web && npm run build -w apps/worker",

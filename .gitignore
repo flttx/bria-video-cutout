@@ -4,6 +4,7 @@ dist-server/
 .env
 .env.*
 !apps/api/.env.kling.example
+!apps/api/.env.turntable.example
 *.log
 coverage/
 data/
