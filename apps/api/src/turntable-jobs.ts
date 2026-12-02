@@ -32,6 +32,12 @@ import {
   type TurntableViewRole,
 } from "./turntable-drafts.js";
 import type { PixelBox } from "./turntable-filter.js";
+import {
+  DEFAULT_TURNTABLE_LOOP_TRIM,
+  detectTurntableLoopTrim,
+  type TurntableLoopTrimConfig,
+  type TurntableLoopTrimDecision,
+} from "./turntable-loop-trim.js";
 import type { TurntableMetrics } from "./turntable-metrics.js";
 
 const MASK_QUALITY_VERSION = 2;
@@ -72,7 +78,8 @@ export interface TurntableJobRecord {
   providerRawReady?: boolean;
   providerUsage?: { outputDuration?: number; creditsUsed?: number };
   lastCheckedAt?: string;
-  exportRoute?: "remux_strip_audio" | "transcode_h264";
+  exportRoute?: "remux_strip_audio" | "transcode_h264" | "trim_loop_transcode_h264";
+  loopTrim?: TurntableLoopTrimDecision;
   meta?: { width: number; height: number; duration: number; codec: string; hasAudio: boolean; bytes: number };
   canResume: boolean;
   error?: { code: string; message: string };
@@ -155,6 +162,8 @@ interface ProbeVideoStream {
   height?: number;
   pix_fmt?: string;
   sample_aspect_ratio?: string;
+  avg_frame_rate?: string;
+  r_frame_rate?: string;
   color_transfer?: string;
   duration?: string;
   side_data_list?: { rotation?: number }[];
@@ -169,6 +178,14 @@ function parseRatio(value: string | undefined): number {
   if (!value) return 1;
   const [a, b] = value.split(":").map(Number);
   return a && b && Number.isFinite(a / b) ? a / b : 1;
+}
+
+function parseFrameRate(value: string | undefined): number {
+  if (!value) return 0;
+  const [a, b] = value.split("/").map(Number);
+  if (!Number.isFinite(a) || a! <= 0) return 0;
+  if (b === undefined) return a!;
+  return Number.isFinite(b) && b > 0 ? a! / b : 0;
 }
 
 async function probeMedia(file: string): Promise<ProbeOutput> {
@@ -197,6 +214,7 @@ export class TurntableJobPipeline {
     private readonly metrics: TurntableMetrics,
     private readonly pollMs = 5000,
     private readonly timeoutMs = 1_800_000,
+    private readonly loopTrim: TurntableLoopTrimConfig = DEFAULT_TURNTABLE_LOOP_TRIM,
   ) {}
 
   get available(): boolean {
@@ -477,7 +495,8 @@ export class TurntableJobPipeline {
   }
 
   private async exportAndVerify(job: TurntableJobRecord, rawFile: string): Promise<{
-    exportRoute: "remux_strip_audio" | "transcode_h264";
+    exportRoute: "remux_strip_audio" | "transcode_h264" | "trim_loop_transcode_h264";
+    loopTrim: TurntableLoopTrimDecision;
     meta: { width: number; height: number; duration: number; codec: string; hasAudio: boolean; bytes: number };
   }> {
     const probe = await probeMedia(rawFile);
@@ -498,6 +517,9 @@ export class TurntableJobPipeline {
       throw new AppError("TURNTABLE_VIDEO_ASPECT_INVALID", "可灵返回视频宽高比严重偏离 9:16，已拒绝交付。", 422);
     }
 
+    const fps = parseFrameRate(video.avg_frame_rate) || parseFrameRate(video.r_frame_rate) || 24;
+    const loopTrim = await detectTurntableLoopTrim(rawFile, fps, rawDuration, this.loopTrim);
+
     const transfer = (video.color_transfer ?? "").toLowerCase();
     const isHdr = transfer === "smpte2084" || transfer === "arib-std-b67";
     const compliant =
@@ -509,7 +531,11 @@ export class TurntableJobPipeline {
       dispH === TURNTABLE_CANVAS.height &&
       Math.abs(rawDuration - 6) <= 0.5;
 
-    const exportRoute: "remux_strip_audio" | "transcode_h264" = compliant ? "remux_strip_audio" : "transcode_h264";
+    const exportRoute: "remux_strip_audio" | "transcode_h264" | "trim_loop_transcode_h264" = loopTrim.applied
+      ? "trim_loop_transcode_h264"
+      : compliant
+        ? "remux_strip_audio"
+        : "transcode_h264";
     const partFile = this.store.path("turntable-jobs", job.id, `result.${randomUUID()}.part.mp4`);
     const finalFile = this.store.path("turntable-jobs", job.id, "result.mp4");
 
@@ -525,12 +551,16 @@ export class TurntableJobPipeline {
           partFile,
         ]);
       } else {
+        const trimPrefix = loopTrim.applied
+          ? `trim=start_frame=${loopTrim.startFrame}:end_frame=${loopTrim.endFrame},setpts=PTS-STARTPTS,`
+          : "";
+        const vf = `${trimPrefix}scale=${TURNTABLE_CANVAS.width}:${TURNTABLE_CANVAS.height}:force_original_aspect_ratio=decrease,pad=${TURNTABLE_CANVAS.width}:${TURNTABLE_CANVAS.height}:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1,scale=in_range=auto:out_range=tv,format=yuv420p`;
         await ffmpegExport([
           "-protocol_whitelist", "file,pipe",
           "-i", rawFile,
           "-map", "0:v:0",
           "-an",
-          "-vf", `scale=${TURNTABLE_CANVAS.width}:${TURNTABLE_CANVAS.height}:force_original_aspect_ratio=decrease,pad=${TURNTABLE_CANVAS.width}:${TURNTABLE_CANVAS.height}:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1,scale=in_range=auto:out_range=tv,format=yuv420p`,
+          "-vf", vf,
           "-c:v", "libx264",
           "-preset", "fast",
           "-crf", "18",
@@ -575,6 +605,7 @@ export class TurntableJobPipeline {
       await rename(partFile, finalFile);
       return {
         exportRoute,
+        loopTrim,
         meta: {
           width: outVideo.width,
           height: outVideo.height,
@@ -716,6 +747,7 @@ export class TurntableJobPipeline {
       await this.save(job);
       const exported = await this.exportAndVerify(job, rawFile);
       job.exportRoute = exported.exportRoute;
+      job.loopTrim = exported.loopTrim;
       job.meta = exported.meta;
       job.state = "completed";
       job.canResume = false;
@@ -735,6 +767,9 @@ export class TurntableJobPipeline {
         outputDuration: job.providerUsage?.outputDuration ?? exported.meta.duration,
         creditsUsed: job.providerUsage?.creditsUsed ?? 3.6,
         exportRoute: exported.exportRoute,
+        trimmedFrames: exported.loopTrim.headTrimFrames + exported.loopTrim.tailTrimFrames,
+        trimmedMs: exported.loopTrim.trimmedMs,
+        trimReason: exported.loopTrim.reason,
       });
     } catch (error) {
       const rejected429 =

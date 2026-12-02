@@ -18,6 +18,7 @@ import { TurntableAssetProvider } from './turntable-assets.js';
 import { TurntableMetrics } from './turntable-metrics.js';
 import { TURNTABLE_LIMITS, TurntableDraftPipeline } from './turntable-drafts.js';
 import { TurntableJobPipeline } from './turntable-jobs.js';
+import type { TurntableLoopTrimConfig } from './turntable-loop-trim.js';
 
 export interface TurntablePipelineOptions {
   fal?: FalConfig;
@@ -25,6 +26,7 @@ export interface TurntablePipelineOptions {
   assets?: TurntableAssetProvider;
   pollMs?: number;
   timeoutMs?: number;
+  loopTrim?: TurntableLoopTrimConfig;
 }
 
 export function jobView(job:JobRecord) {
@@ -67,6 +69,7 @@ export class Pipeline {
       this.turntableMetrics,
       turntable?.pollMs??pollMs,
       turntable?.timeoutMs??pollTimeout,
+      turntable?.loopTrim,
     );
   }
   private gateway(job:JobRecord) {

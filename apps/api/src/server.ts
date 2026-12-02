@@ -12,6 +12,7 @@ import { tripoSettings } from './tripo.js';
 import { klingFlashEnabled, klingSettings } from './kling.js';
 import { falSettings } from './fal.js';
 import { TurntableAssetProvider, turntableAssetSettings } from './turntable-assets.js';
+import { turntableLoopTrimSettings } from './turntable-loop-trim.js';
 
 try {
   const deployment=deploymentSettings(process.env);
@@ -27,7 +28,8 @@ try {
   const fal=falSettings(process.env);
   const flashEnabled=klingFlashEnabled(process.env);
   const turntableAssets=new TurntableAssetProvider(turntableAssetSettings(process.env));
-  const engine=new Pipeline(new Store(DATA_DIR),settings.selected,5000,1_800_000,settings.gateways,tripo,kling,{fal,flashEnabled,assets:turntableAssets});
+  const turntableLoopTrim=turntableLoopTrimSettings(process.env);
+  const engine=new Pipeline(new Store(DATA_DIR),settings.selected,5000,1_800_000,settings.gateways,tripo,kling,{fal,flashEnabled,assets:turntableAssets,loopTrim:turntableLoopTrim});
   const app=await createServer(engine,!!settings.selected,process.env.WEB_ORIGIN,settings.checkService,deployment.access);
   await engine.initialize();
   await app.listen({port:deployment.port,host:deployment.host});

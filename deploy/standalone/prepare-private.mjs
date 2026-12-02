@@ -55,6 +55,13 @@ try {
 
   const assetMode = config.TURNTABLE_ASSET_MODE?.trim() || '';
   if (assetMode && !['inline', 'signed_url'].includes(assetMode)) throw new Error();
+  const loopTrimMode = config.TURNTABLE_LOOP_TRIM_MODE?.trim().toLowerCase() || '';
+  if (loopTrimMode && !['auto', 'tail_only', 'off'].includes(loopTrimMode)) throw new Error();
+  const loopTrimMaxTailMs = config.TURNTABLE_LOOP_TRIM_MAX_TAIL_MS?.trim() || '';
+  if (loopTrimMaxTailMs) {
+    const n = Number(loopTrimMaxTailMs);
+    if (!Number.isInteger(n) || n < 0 || n > 500) throw new Error();
+  }
   const publicAssetBaseUrl = config.PUBLIC_ASSET_BASE_URL?.trim() || '';
   const assetSigningSecret = config.ASSET_SIGNING_SECRET?.trim() || '';
   if (assetMode === 'signed_url') {
@@ -84,6 +91,8 @@ try {
   if (falTimeoutMs) lines.push(`FAL_TIMEOUT_MS=${falTimeoutMs}`);
   if (klingFlashRaw) lines.push(`KLING_FLASH_ENABLED=${klingFlashEnabled ? 'true' : 'false'}`);
   if (assetMode) lines.push(`TURNTABLE_ASSET_MODE=${assetMode}`);
+  if (loopTrimMode) lines.push(`TURNTABLE_LOOP_TRIM_MODE=${loopTrimMode}`);
+  if (loopTrimMaxTailMs) lines.push(`TURNTABLE_LOOP_TRIM_MAX_TAIL_MS=${loopTrimMaxTailMs}`);
   if (publicAssetBaseUrl) lines.push(`PUBLIC_ASSET_BASE_URL="${publicAssetBaseUrl}"`);
   if (assetSigningSecret) lines.push(`ASSET_SIGNING_SECRET="${assetSigningSecret}"`);
 

@@ -172,6 +172,8 @@ test("prepare-private.mjs supports optional fal/Flash/asset settings without lea
       "FAL_SAM2_CONCURRENCY=4",
       "KLING_FLASH_ENABLED=true",
       "TURNTABLE_ASSET_MODE=signed_url",
+      "TURNTABLE_LOOP_TRIM_MODE=tail_only",
+      "TURNTABLE_LOOP_TRIM_MAX_TAIL_MS=350",
       "PUBLIC_ASSET_BASE_URL=https://assets.example.com/bria-cutout",
       `ASSET_SIGNING_SECRET=${signingSecret}`,
     ].join("\n") + "\n",
@@ -183,6 +185,8 @@ test("prepare-private.mjs supports optional fal/Flash/asset settings without lea
   assert.match(generated, /FAL_SAM2_CONCURRENCY=4/);
   assert.match(generated, /KLING_FLASH_ENABLED=true/);
   assert.match(generated, /TURNTABLE_ASSET_MODE=signed_url/);
+  assert.match(generated, /TURNTABLE_LOOP_TRIM_MODE=tail_only/);
+  assert.match(generated, /TURNTABLE_LOOP_TRIM_MAX_TAIL_MS=350/);
   assert.match(generated, /PUBLIC_ASSET_BASE_URL="https:\/\/assets\.example\.com\/bria-cutout"/);
 
   // Reject KLING_FLASH_ENABLED=true without KLING_API_KEY
@@ -194,6 +198,11 @@ test("prepare-private.mjs supports optional fal/Flash/asset settings without lea
   const badSecret = resolve(root, "bad-secret.env");
   await writeFile(badSecret, "BRIA_API_TOKEN=synthetic-bria-key\nTURNTABLE_ASSET_MODE=signed_url\nPUBLIC_ASSET_BASE_URL=https://a.example\nASSET_SIGNING_SECRET=short\n");
   await assert.rejects(promisify(execFile)(process.execPath, ["deploy/standalone/prepare-private.mjs", resolve(root, "out-bad2"), badSecret]));
+
+  // Reject invalid TURNTABLE_LOOP_TRIM_MODE
+  const badLoopTrim = resolve(root, "bad-loop-trim.env");
+  await writeFile(badLoopTrim, "BRIA_API_TOKEN=synthetic-bria-key\nTURNTABLE_LOOP_TRIM_MODE=invalid\n");
+  await assert.rejects(promisify(execFile)(process.execPath, ["deploy/standalone/prepare-private.mjs", resolve(root, "out-bad3"), badLoopTrim]));
 });
 
 test("fal and Kling Flash protocol adapters map coordinates, enforce queue origin, and parse usage", async () => {

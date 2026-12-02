@@ -27,7 +27,10 @@ export interface KlingFlashMetricEntry {
   elapsedMs: number;
   outputDuration?: number | null;
   creditsUsed?: number | null;
-  exportRoute?: "remux_strip_audio" | "transcode_h264";
+  exportRoute?: "remux_strip_audio" | "transcode_h264" | "trim_loop_transcode_h264";
+  trimmedFrames?: number | null;
+  trimmedMs?: number | null;
+  trimReason?: string | null;
   notes?: string;
 }
 
@@ -90,6 +93,9 @@ export class TurntableMetrics {
       outputDuration: entry.outputDuration ?? null,
       creditsUsed: entry.creditsUsed ?? null,
       exportRoute: entry.exportRoute ?? null,
+      trimmedFrames: entry.trimmedFrames ?? null,
+      trimmedMs: entry.trimmedMs ?? null,
+      trimReason: sanitizeToken(entry.trimReason ?? undefined, 40) ?? null,
       notes: sanitizeToken(entry.notes, 80) ?? null,
     });
   }

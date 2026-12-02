@@ -1,5 +1,16 @@
 # PROGRESS
 
+## 360° 转台提示词防刹车与导出首尾循环自动裁切（2026-12-02）
+
+- **实测归因**：从大屏设备拉取 4 条当日可灵 4.0 Flash 转台成片（均 720×1280、24fps、145 帧 / 6.042s）逐帧测算前景运动量与背景/阴影亮度，定位到两类叠加现象：(1) 3/4 条在最后 0.2~0.5s 出现减速或彻底定格（`051939bc` 最后 7 帧跌至 3%~14%，`97008e1d` 末尾跌至 12%~28% 并在 `f142` 过转，`6557d5d3` 末尾跌至 34%~46%），另 1 条（`901c27a5`）末尾维持 102%~123% 无停顿；(2) 因 `first_frame` 为无阴影纯白输入图，4/4 条在 `f0~f2` 存在阴影淡入或整屏白底跳灰（`6557d5d3` `f0` 四角亮度 254、`f1` 突降至 189），单曲循环接缝处会产生闪烁。
+- **服务端改造**：
+  - `apps/api/src/kling.ts`：`buildTurntablePrompt()` 保留原有已验证的中文单镜/固定机位/物理投影约束，移除诱导刹车的「并在第 6 秒平滑回到 `@front` 起始正面」，改为强调约每秒 60° 恒定机械转台角速度、惯性贯穿尾帧无缝循环，并内联禁止起止缓入缓出、结尾减速刹车/定格及背景突灰（不影响 `kling-3.0` 单图轻转提示词）。
+  - `apps/api/src/turntable-loop-trim.ts`（新增）& `apps/api/src/turntable-jobs.ts`：导出阶段保留 `provider-raw.mp4`，按 `TURNTABLE_LOOP_TRIM_MODE`（默认 `auto`，可选 `tail_only` / `off`；`TURNTABLE_LOOP_TRIM_MAX_TAIL_MS` 默认 `450`）以 90×160 低分辨率灰度帧自动识别首部白闪/阴影淡入/严重缓入（最多 3 帧）及尾部减速停顿/首尾重合，基于中段 20%–75% 匀速中位数自适应判断（整段静止或匀速未停顿片零误裁），并强制保底成片时长 ≥ `5.58s`（24fps 至少 134 帧），兼容服务端 `6±0.5s` 与现有 Android `|durationMs - 6000| <= 500` 校验。触发裁切时走 `trim_loop_transcode_h264`（`trim=start_frame=S:end_frame=E,setpts=PTS-STARTPTS` + `libx264`）并过全帧 `-xerror` 验收；未触发且合规时沿用 `remux_strip_audio`。
+  - 同步接入 `pipeline.ts`、`server.ts`、`turntable-metrics.ts`（记录 `trimmedFrames`/`trimmedMs`/`trimReason`）、`.env.turntable.example` 与 `deploy/standalone/prepare-private.mjs`。
+- **验证与边界**：
+  - 用 4 条真实大屏视频的 90×160 灰度帧直跑生产 `analyzeLoopTrimFrames()`：`051939bc` → 裁 `f0~f2` + `f137~f144`（留 134 帧 / 5.583s）、`6557d5d3` → 裁 `f0` + `f141~f144`（留 140 帧 / 5.833s）、`901c27a5` → 仅裁 `f0~f2` 尾部 0 误裁（留 142 帧 / 5.917s）、`97008e1d` → 裁 `f0~f1` + `f136~f144`（留 134 帧 / 5.583s）。
+  - 新增 `tests/turntable-loop-trim.test.ts`（6/6 通过），`npm run typecheck` 与 `npm run build:server` 通过；本机未安装原生 `ffmpeg`/`ffprobe`，含真实 FFmpeg 编码的集成测试需在部署/带 FFmpeg 环境补跑；新版提示词的真实可灵生成表现待下次实测验收；未自动提交、推送或部署。
+
 ## Docker 转台部署配置检查（2026-11-29）
 
 - 当前 API 的 TypeScript 构建会编译原尺寸蒙版精修。镜像内已有 Node.js、FFmpeg 和 FFprobe，原图、临时像素文件、蒙版及结果均使用现有数据卷。成片逐帧对照继续作为本地工具运行。
